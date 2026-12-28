@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fictional Repayment Schedule Explorer</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f4f6f9; color: #1f2937; margin: 0; padding: 20px; }
+    .container { max-width: 900px; margin: auto; background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    h1 { margin-top: 0; font-size: 1.5rem; }
+    .subtitle { color: #4b5563; margin-bottom: 20px; }
+    .controls { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+    button { padding: 10px 16px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; cursor: pointer; font-weight: 600; }
+    button.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 24px; }
+    .card { background: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0; }
+    .card span { display: block; font-size: 0.85rem; color: #64748b; }
+    .card strong { font-size: 1.3rem; }
+    .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; }
+    @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+    table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    th, td { padding: 12px 10px; text-align: left; border-bottom: 1px solid #e5e7eb; }
+    th { background: #f9fafb; color: #374151; }
+    tr.row-item { cursor: pointer; transition: background 0.15s; }
+    tr.row-item:hover { background: #eff6ff; }
+    tr.selected { background: #dbeafe !important; font-weight: 600; }
+    .inspector { background: #f8fafc; padding: 20px; border-radius: 10px; border: 1px solid #cbd5e1; }
+    .bar-wrap { height: 24px; background: #e2e8f0; border-radius: 999px; overflow: hidden; display: flex; margin: 16px 0; }
+    .bar-principal { background: #10b981; height: 100%; transition: width 0.3s; }
+    .bar-fee { background: #f59e0b; height: 100%; transition: width 0.3s; }
+    .legend { display: flex; gap: 16px; font-size: 0.85rem; margin-bottom: 12px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>096. Learning Tool: Fictional Repayment Schedule</h1>
+    <p class="subtitle">Click any instalment row below to see how your payment splits between principal and fees.</p>
+
+    <div class="controls">
+      <button id="btn-standard" class="active" onclick="switchScenario('standard')">Scenario A: Even Instalments</button>
+      <button id="btn-front" onclick="switchScenario('front')">Scenario B: Upfront Setup Fee</button>
+    </div>
+
+    <div class="summary" id="summary-cards"></div>
+
+    <div class="grid">
+      <div>
+        <table>
+          <thead>
+            <tr>
+              <th>Month</th>
+              <th>Principal</th>
+              <th>Fees</th>
+              <th>Total</th>
+              <th>Balance Left</th>
+            </tr>
+          </thead>
+          <tbody id="schedule-body"></tbody>
+        </table>
+      </div>
+
+      <div class="inspector" id="inspector-box"></div>
+    </div>
+  </div>
+
+  <script>
+    const schedules = {
+      standard: [
+        { month: 1, principal: 10000, fee: 800, balance: 50000, note: "Month 1 starts with the highest fee because your remaining balance is at its peak." },
+        { month: 2, principal: 10000, fee: 700, balance: 40000, note: "Because you paid ₹10,000 principal last month, your fee drops slightly." },
+        { month: 3, principal: 10000, fee: 600, balance: 30000, note: "Halfway through! Over 94% of this payment goes directly toward reducing your loan." },
+        { month: 4, principal: 10000, fee: 500, balance: 20000, note: "Fees continue shrinking while your principal reduction stays steady at ₹10,000." },
+        { month: 5, principal: 10000, fee: 400, balance: 10000, note: "Almost done—only one instalment remains after this payment." },
+        { month: 6, principal: 10000, fee: 300, balance: 0, note: "Final instalment! Your balance reaches ₹0 and the schedule is complete." }
+      ],
+      front: [
+        { month: 1, principal: 10000, fee: 2100, balance: 50000, note: "In Scenario B, a one-time ₹1,500 processing fee is added to Month 1, making this payment noticeably higher." },
+        { month: 2, principal: 10000, fee: 400, balance: 40000, note: "With the setup fee out of the way, Month 2 drops sharply to a flat ₹400 service fee." },
+        { month: 3, principal: 10000, fee: 400, balance: 30000, note: "Predictable mid-schedule payment: ₹10,000 principal + ₹400 flat fee." },
+        { month: 4, principal: 10000, fee: 400, balance: 20000, note: "Your balance is down by two-thirds; fees remain flat." },
+        { month: 5, principal: 10000, fee: 400, balance: 10000, note: "Second-to-last payment—over 96% goes toward principal." },
+        { month: 6, principal: 10000, fee: 400, balance: 0, note: "Final payment clears the remaining ₹10,000 principal." }
+      ]
+    };
+
+    let currentScenario = 'standard';
+    let selectedIndex = 0;
+
+    function switchScenario(type) {
+      currentScenario = type;
+      selectedIndex = 0;
+      document.getElementById('btn-standard').classList.toggle('active', type === 'standard');
+      document.getElementById('btn-front').classList.toggle('active', type === 'front');
+      render();
+    }
+
+    function selectRow(index) {
+      selectedIndex = index;
+      render();
+    }
+
+    function render() {
+      const data = schedules[currentScenario];
+      const totalPrincipal = data.reduce((sum, r) => sum + r.principal, 0);
+      const totalFees = data.reduce((sum, r) => sum + r.fee, 0);
+
+      document.getElementById('summary-cards').innerHTML = `
+        <div class="card"><span>Fictional Loan Principal</span><strong>₹${totalPrincipal.toLocaleString('en-IN')}</strong></div>
+        <div class="card"><span>Total Training Fees</span><strong>₹${totalFees.toLocaleString('en-IN')}</strong></div>
+        <div class="card"><span>Total Repayment</span><strong>₹${(totalPrincipal + totalFees).toLocaleString('en-IN')}</strong></div>
+      `;
+
+      document.getElementById('schedule-body').innerHTML = data.map((row, idx) => `
+        <tr class="row-item ${idx === selectedIndex ? 'selected' : ''}" onclick="selectRow(${idx})">
+          <td>Month ${row.month}</td>
+          <td>₹${row.principal.toLocaleString('en-IN')}</td>
+          <td>₹${row.fee.toLocaleString('en-IN')}</td>
+          <td><strong>₹${(row.principal + row.fee).toLocaleString('en-IN')}</strong></td>
+          <td>₹${row.balance.toLocaleString('en-IN')}</td>
+        </tr>
+      `).join('');
+
+      const item = data[selectedIndex];
+      const total = item.principal + item.fee;
+      const pPct = Math.round((item.principal / total) * 100);
+      const fPct = 100 - pPct;
+
+      document.getElementById('inspector-box').innerHTML = `
+        <h3 style="margin-top:0;">Month ${item.month} Breakdown</h3>
+        <p style="font-size:1.2rem; margin:8px 0;">Total Instalment: <strong>₹${total.toLocaleString('en-IN')}</strong></p>
+        <div class="bar-wrap">
+          <div class="bar-principal" style="width:${pPct}%"></div>
+          <div class="bar-fee" style="width:${fPct}%"></div>
+        </div>
+        <div class="legend">
+          <span><i class="dot" style="background:#10b981"></i>Principal: ${pPct}% (₹${item.principal.toLocaleString('en-IN')})</span>
+          <span><i class="dot" style="background:#f59e0b"></i>Fees: ${fPct}% (₹${item.fee.toLocaleString('en-IN')})</span>
+        </div>
+        <p style="background:#fff; padding:12px; border-radius:8px; border:1px solid #e2e8f0; line-height:1.5;">
+          <strong>Why this matters:</strong> ${item.note}
+        </p>
+      `;
+    }
+
+    render();
+  </script>
+</body>
+</html>
